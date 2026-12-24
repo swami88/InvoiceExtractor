@@ -82,7 +82,7 @@ class InvoiceControllerIntegrationTest {
 
     @Test
     void uploadInvalidMimeType_returns400() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("file", "doc.pdf", "application/pdf", "dummy pdf content".getBytes());
+        MockMultipartFile file = new MockMultipartFile("file", "doc.txt", "text/plain", "plain text".getBytes());
 
         mockMvc.perform(multipart("/api/invoices")
                         .file(file))

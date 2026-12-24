@@ -209,7 +209,7 @@ class InvoiceExtractionServiceTest {
 
     @Test
     void processUpload_invalidMimeType_throwsInvalidUploadException() {
-        MockMultipartFile file = new MockMultipartFile("file", "test.pdf", "application/pdf", "pdf-bytes".getBytes());
+        MockMultipartFile file = new MockMultipartFile("file", "test.txt", "text/plain", "plain-text".getBytes());
 
         assertThrows(InvalidUploadException.class, () -> service.processUpload(file, "corr"));
     }

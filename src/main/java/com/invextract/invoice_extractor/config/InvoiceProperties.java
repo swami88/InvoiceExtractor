@@ -18,7 +18,7 @@ public class InvoiceProperties {
     private Retry retry = new Retry();
 
     public static class Upload {
-        private String allowedMimeTypes = "image/jpeg,image/png";
+        private String allowedMimeTypes = "image/jpeg,image/png,application/pdf";
         private long maxSizeBytes = 10485760; // 10MB
 
         public List<String> getAllowedMimeTypeList() {

@@ -98,12 +98,15 @@ public class LocalStorageAdapter implements StoragePort {
     private String extractExtension(String originalFilename, String mimeType) {
         if (originalFilename != null && originalFilename.contains(".")) {
             String ext = originalFilename.substring(originalFilename.lastIndexOf(".")).toLowerCase();
-            if (ext.equals(".jpg") || ext.equals(".jpeg") || ext.equals(".png")) {
+            if (ext.equals(".jpg") || ext.equals(".jpeg") || ext.equals(".png") || ext.equals(".pdf")) {
                 return ext;
             }
         }
         if ("image/png".equalsIgnoreCase(mimeType)) {
             return ".png";
+        }
+        if ("application/pdf".equalsIgnoreCase(mimeType)) {
+            return ".pdf";
         }
         return ".jpg";
     }

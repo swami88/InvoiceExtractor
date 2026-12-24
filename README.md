@@ -4,7 +4,7 @@ An API-only Spring Boot service that accepts invoice images, extracts structured
 
 ## Features
 
-- JPEG and PNG invoice upload
+- JPEG, PNG, and PDF invoice upload
 - OCR through Tesseract
 - OpenAI-compatible AI extraction
 - H2 persistence for local development
@@ -18,6 +18,7 @@ An API-only Spring Boot service that accepts invoice images, extracts structured
 - Maven Wrapper (`mvnw.cmd` is included)
 - Tesseract OCR installed and available on `PATH` for real OCR
 - An OpenAI-compatible API key for AI extraction
+- Apache PDFBox is included for rendering PDF pages before OCR
 
 ## Configuration
 
