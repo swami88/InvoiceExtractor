@@ -3,13 +3,8 @@ package com.invextract.invoice_extractor.adapter.ocr;
 import com.invextract.invoice_extractor.config.InvoiceProperties;
 import com.invextract.invoice_extractor.exception.OcrException;
 import com.invextract.invoice_extractor.port.OcrBlock;
-import com.invextract.invoice_extractor.port.OcrPort;
 import com.invextract.invoice_extractor.port.OcrResult;
 import com.invextract.invoice_extractor.port.OcrWord;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.rendering.ImageType;
-import org.apache.pdfbox.rendering.PDFRenderer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -26,7 +21,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 @Component
-public class TesseractOcrAdapter implements OcrPort {
+public class TesseractOcrAdapter implements OcrStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(TesseractOcrAdapter.class);
 
@@ -37,19 +32,28 @@ public class TesseractOcrAdapter implements OcrPort {
     }
 
     @Override
-    public OcrResult processImage(byte[] imageBytes, String mimeType) {
+    public boolean supports(String mimeType) {
+        return "image/jpeg".equalsIgnoreCase(mimeType)
+                || "image/png".equalsIgnoreCase(mimeType);
+    }
+
+    @Override
+    public OcrResult process(byte[] imageBytes, String mimeType) {
         if (imageBytes == null || imageBytes.length == 0) {
             throw new OcrException("Image content is empty");
         }
 
-        if ("application/pdf".equalsIgnoreCase(mimeType)) {
-            return processPdf(imageBytes);
-        }
-
-        return processRasterImage(imageBytes, mimeType);
+        return processRasterImage(imageBytes, mimeType, true);
     }
 
-    private OcrResult processRasterImage(byte[] imageBytes, String mimeType) {
+    OcrResult processRenderedPage(BufferedImage renderedPage) throws IOException {
+        try (var output = new java.io.ByteArrayOutputStream()) {
+            javax.imageio.ImageIO.write(renderedPage, "png", output);
+            return processRasterImage(output.toByteArray(), "image/png", false);
+        }
+    }
+
+    private OcrResult processRasterImage(byte[] imageBytes, String mimeType, boolean allowMockFallback) {
         Path tempImage = null;
         Path tempOutputBase = null;
         try {
@@ -63,7 +67,7 @@ public class TesseractOcrAdapter implements OcrPort {
             return executeTesseract(tempImage, tempOutputBase);
         } catch (Exception e) {
             log.warn("Tesseract OCR execution failed: {}", e.getMessage());
-            if (properties.getOcr().isFallbackToMock()) {
+            if (allowMockFallback && properties.getOcr().isFallbackToMock()) {
                 log.info("Falling back to simulated OCR parser");
                 return generateFallbackOcrResult(imageBytes);
             }
@@ -83,62 +87,6 @@ public class TesseractOcrAdapter implements OcrPort {
                 }
             }
         }
-    }
-
-    private OcrResult processPdf(byte[] pdfBytes) {
-        List<OcrResult> pageResults = new ArrayList<>();
-        try (PDDocument document = Loader.loadPDF(pdfBytes)) {
-            PDFRenderer renderer = new PDFRenderer(document);
-            for (int page = 0; page < document.getNumberOfPages(); page++) {
-                BufferedImage renderedPage = renderer.renderImageWithDPI(page, 200, ImageType.RGB);
-                byte[] pageBytes;
-                try (var output = new java.io.ByteArrayOutputStream()) {
-                    javax.imageio.ImageIO.write(renderedPage, "png", output);
-                    pageBytes = output.toByteArray();
-                }
-                pageResults.add(processRasterImage(pageBytes, "image/png"));
-            }
-        } catch (Exception e) {
-            log.warn("PDF OCR execution failed: {}", e.getMessage());
-            if (properties.getOcr().isFallbackToMock()) {
-                log.info("Falling back to simulated OCR parser");
-                return generateFallbackOcrResult(pdfBytes);
-            }
-            throw new OcrException("PDF OCR execution failed: " + e.getMessage(), e);
-        }
-
-        return combinePageResults(pageResults);
-    }
-
-    private OcrResult combinePageResults(List<OcrResult> pageResults) {
-        StringBuilder fullText = new StringBuilder();
-        List<OcrBlock> blocks = new ArrayList<>();
-        double confidenceTotal = 0.0;
-
-        for (int page = 0; page < pageResults.size(); page++) {
-            OcrResult pageResult = pageResults.get(page);
-            if (fullText.length() > 0) {
-                fullText.append("\n");
-            }
-            fullText.append(pageResult.fullText());
-            confidenceTotal += pageResult.overallConfidence();
-
-            for (OcrBlock block : pageResult.blocks()) {
-                blocks.add(new OcrBlock(
-                        "page_" + (page + 1) + "_" + block.blockId(),
-                        block.text(),
-                        block.left(),
-                        block.top(),
-                        block.width(),
-                        block.height(),
-                        block.confidence(),
-                        block.words()
-                ));
-            }
-        }
-
-        double overallConfidence = pageResults.isEmpty() ? 0.0 : confidenceTotal / pageResults.size();
-        return new OcrResult(fullText.toString(), blocks, overallConfidence, "tesseract-pdf");
     }
 
     private OcrResult executeTesseract(Path inputImagePath, Path outputBasePath) throws Exception {

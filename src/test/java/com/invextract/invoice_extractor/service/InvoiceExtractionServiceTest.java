@@ -125,6 +125,46 @@ class InvoiceExtractionServiceTest {
     }
 
     @Test
+    void processUpload_prefersExplicitOcrTotalWhenAiMisformatsIt() {
+        byte[] content = "pdf-content".getBytes();
+        MockMultipartFile file = new MockMultipartFile("file", "invoice.pdf", "application/pdf", content);
+
+        when(persistenceService.findNonFailedByContentHash(anyString())).thenReturn(Optional.empty());
+        when(storagePort.storeImage(anyString(), any(), anyString())).thenReturn("images/invoice.pdf");
+
+        InvoiceExtraction initial = new InvoiceExtraction(
+                UUID.randomUUID(), "hash-pdf", "invoice.pdf", "application/pdf", (long) content.length,
+                "images/invoice.pdf", "corr-pdf", "1.0"
+        );
+        when(persistenceService.save(any(InvoiceExtraction.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(persistenceService.findById(any())).thenReturn(Optional.of(initial));
+
+        OcrResult ocrResult = new OcrResult(
+                "Total amount of this invoice $ 1,673.01",
+                Collections.emptyList(),
+                100.0,
+                "pdfbox-text"
+        );
+        when(ocrPort.processImage(any(), anyString())).thenReturn(ocrResult);
+        when(storagePort.storeArtifact(anyString(), anyString(), anyString())).thenReturn("artifacts/result.json");
+
+        ExtractedInvoice invoice = new ExtractedInvoice(
+                "INV-1001", LocalDate.of(2025, 6, 21), null, "CAD",
+                new BigDecimal("1.67301"), BigDecimal.ZERO, new BigDecimal("1.67301"),
+                null, null, List.of(new ExtractedLineItem(
+                        null, "Charges", null, null, null, new BigDecimal("1673.01")
+                ))
+        );
+        AiExtractionResult aiResult = new AiExtractionResult(invoice, Collections.emptyList(), "{}", "{}", "llama3.1:8b", 0.95);
+        when(aiExtractionPort.extractInvoice(any(), anyString())).thenReturn(aiResult);
+
+        InvoiceExtractionResponseDto response = service.processUpload(file, "corr-pdf");
+
+        assertEquals(new BigDecimal("1673.01"), response.invoice().subtotal());
+        assertEquals(new BigDecimal("1673.01"), response.invoice().totalAmount());
+    }
+
+    @Test
     void processUpload_duplicateDetected_reusesExisting() {
         byte[] content = "duplicate-image".getBytes();
         MockMultipartFile file = new MockMultipartFile("file", "inv.jpg", "image/jpeg", content);

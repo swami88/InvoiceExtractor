@@ -43,6 +43,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class InvoiceExtractionService {
@@ -143,7 +145,7 @@ public class InvoiceExtractionService {
             extraction.addArtifact(new ArtifactRecord(ArtifactType.AI_RESPONSE_JSON, aiResponseKey, "1.0", aiResult.modelName(), Instant.now()));
 
             // Stage 3: Normalization & Validation
-            populateExtractedData(extraction, aiResult);
+            populateExtractedData(extraction, aiResult, ocrResult);
 
             ExtractionStatus finalStatus = evaluateExtractionStatus(extraction, aiResult.overallConfidence());
             extraction.setStatus(finalStatus);
@@ -290,7 +292,7 @@ public class InvoiceExtractionService {
                     Instant.now()
             ));
 
-            populateExtractedData(extraction, aiResult);
+            populateExtractedData(extraction, aiResult, ocrResult);
             ExtractionStatus status = evaluateExtractionStatus(extraction, aiResult.overallConfidence());
             extraction.setStatus(status);
 
@@ -305,10 +307,15 @@ public class InvoiceExtractionService {
         }
     }
 
-    private void populateExtractedData(InvoiceExtraction extraction, AiExtractionResult aiResult) {
+    private void populateExtractedData(InvoiceExtraction extraction, AiExtractionResult aiResult, OcrResult ocrResult) {
         ExtractedInvoice ei = aiResult.invoice();
         if (ei == null) {
             return;
+        }
+
+        BigDecimal ocrTotal = extractExplicitTotal(ocrResult.fullText());
+        if (ocrTotal != null && (ei.totalAmount() == null || ocrTotal.compareTo(ei.totalAmount()) != 0)) {
+            log.warn("AI total {} disagrees with explicit OCR total {}; using OCR value", ei.totalAmount(), ocrTotal);
         }
 
         InvoiceData data = new InvoiceData();
@@ -316,9 +323,9 @@ public class InvoiceExtractionService {
         data.setInvoiceDate(ei.invoiceDate());
         data.setDueDate(ei.dueDate());
         data.setCurrency(ei.currency());
-        data.setSubtotal(ei.subtotal());
+        data.setSubtotal(normalizeSubtotal(ei, ocrTotal));
         data.setTaxAmount(ei.taxAmount());
-        data.setTotalAmount(ei.totalAmount());
+        data.setTotalAmount(ocrTotal != null ? ocrTotal : ei.totalAmount());
         data.setPaymentTerms(ei.paymentTerms());
 
         if (ei.vendor() != null) {
@@ -359,6 +366,47 @@ public class InvoiceExtractionService {
                 ));
             }
         }
+
+    }
+
+    private BigDecimal extractExplicitTotal(String ocrText) {
+        if (ocrText == null || ocrText.isBlank()) {
+            return null;
+        }
+
+        Pattern pattern = Pattern.compile(
+                "(?i)(?:total amount of this invoice|amount due)\\s*\\$?\\s*([0-9][0-9,]*\\.\\d{2})"
+        );
+        Matcher matcher = pattern.matcher(ocrText);
+        if (!matcher.find()) {
+            return null;
+        }
+
+        try {
+            return new BigDecimal(matcher.group(1).replace(",", ""));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private BigDecimal normalizeSubtotal(ExtractedInvoice invoice, BigDecimal ocrTotal) {
+        BigDecimal subtotal = invoice.subtotal();
+        if (ocrTotal == null || (invoice.taxAmount() != null && invoice.taxAmount().signum() != 0)
+                || invoice.lineItems() == null || invoice.lineItems().isEmpty()) {
+            return subtotal;
+        }
+
+        BigDecimal lineItemsTotal = invoice.lineItems().stream()
+                .map(ExtractedLineItem::lineTotal)
+                .filter(value -> value != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        if (lineItemsTotal.compareTo(ocrTotal) == 0
+                && (subtotal == null || subtotal.compareTo(lineItemsTotal) != 0)) {
+            log.warn("AI subtotal {} disagrees with line-item total {}; using reconciled value", subtotal, lineItemsTotal);
+            return lineItemsTotal;
+        }
+        return subtotal;
     }
 
     private ExtractionStatus evaluateExtractionStatus(InvoiceExtraction extraction, double confidence) {
