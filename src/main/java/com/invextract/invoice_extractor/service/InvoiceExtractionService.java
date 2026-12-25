@@ -124,25 +124,20 @@ public class InvoiceExtractionService {
             persistenceService.updateStatus(extractionId, ExtractionStatus.OCR_PROCESSING);
             OcrResult ocrResult = executeWithRetry(() -> ocrPort.processImage(fileBytes, file.getContentType()), "OCR", correlationId);
 
-            String ocrJson = objectMapper.writeValueAsString(ocrResult);
-            String ocrArtifactKey = storagePort.storeArtifact("ocr_result", ocrJson, "1.0");
-
             extraction = persistenceService.findById(extractionId).orElseThrow();
-            extraction.addArtifact(new ArtifactRecord(ArtifactType.OCR_JSON, ocrArtifactKey, "1.0", ocrResult.engineVersion(), Instant.now()));
+            extraction.setExtractedText(ocrResult.fullText());
+            extraction.setOcrEngine(ocrResult.engineVersion());
             extraction.transitionStatus(ExtractionStatus.OCR_COMPLETE);
             persistenceService.save(extraction);
-            log.info("[{}] OCR completed successfully. Stored artifact: {}", correlationId, ocrArtifactKey);
+            log.info("[{}] OCR completed successfully with {}", correlationId, ocrResult.engineVersion());
 
             // Stage 2: AI Extraction
             persistenceService.updateStatus(extractionId, ExtractionStatus.AI_PROCESSING);
             AiExtractionResult aiResult = executeWithRetry(() -> aiExtractionPort.extractInvoice(ocrResult, properties.getSchemaVersion()), "AI Extraction", correlationId);
 
-            String aiResponseKey = storagePort.storeArtifact("ai_response", aiResult.rawResponseJson(), "1.0");
-            String aiRequestKey = storagePort.storeArtifact("ai_request", aiResult.rawRequestJson(), "1.0");
-
             extraction = persistenceService.findById(extractionId).orElseThrow();
-            extraction.addArtifact(new ArtifactRecord(ArtifactType.AI_REQUEST_JSON, aiRequestKey, "1.0", aiResult.modelName(), Instant.now()));
-            extraction.addArtifact(new ArtifactRecord(ArtifactType.AI_RESPONSE_JSON, aiResponseKey, "1.0", aiResult.modelName(), Instant.now()));
+            extraction.setAiModel(aiResult.modelName());
+            extraction.setOverallConfidence(aiResult.overallConfidence());
 
             // Stage 3: Normalization & Validation
             populateExtractedData(extraction, aiResult, ocrResult);
@@ -352,20 +347,6 @@ public class InvoiceExtractionService {
         }
 
         extraction.setInvoiceData(data);
-
-        // Populate field evidences
-        if (aiResult.evidences() != null) {
-            for (ExtractedEvidence ev : aiResult.evidences()) {
-                extraction.addFieldEvidence(new FieldEvidence(
-                        ev.fieldName(),
-                        ev.extractedValue(),
-                        ev.ocrSnippet(),
-                        ev.ocrRegionId(),
-                        ev.confidenceScore(),
-                        ev.reviewStatus()
-                ));
-            }
-        }
 
     }
 

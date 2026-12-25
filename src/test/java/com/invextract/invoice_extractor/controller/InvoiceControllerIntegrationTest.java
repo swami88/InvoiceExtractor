@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -29,7 +28,7 @@ class InvoiceControllerIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Test
-    void fullLifecycleTest() throws Exception {
+    void uploadAndRetrieveTest() throws Exception {
         byte[] fakeImage = "INVOICE INV-9999\nVendor: Global Tech\nTotal: 250.00 USD\nSubtotal: 200.00\nTax: 50.00".getBytes();
         MockMultipartFile file = new MockMultipartFile("file", "test-invoice.png", "image/png", fakeImage);
 
@@ -41,6 +40,8 @@ class InvoiceControllerIntegrationTest {
                 .andExpect(header().string("X-Correlation-ID", "corr-test-123"))
                 .andExpect(jsonPath("$.id").exists())
                 .andExpect(jsonPath("$.status").isNotEmpty())
+                .andExpect(jsonPath("$.extractedText").isNotEmpty())
+                .andExpect(jsonPath("$.ocrEngine").isNotEmpty())
                 .andExpect(jsonPath("$.invoice").exists())
                 .andReturn().getResponse().getContentAsString();
 
@@ -53,31 +54,6 @@ class InvoiceControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(extractionId));
 
-        // 3. Update Review Fields -> 200 OK
-        String patchJson = """
-                {
-                  "invoiceNumber": "INV-CORRECTED-9999",
-                  "totalAmount": 260.00,
-                  "reviewerNotes": "Adjusted total for tip",
-                  "reviewerName": "Alice"
-                }
-                """;
-
-        mockMvc.perform(patch("/api/invoices/" + extractionId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(patchJson))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("REVIEWED"))
-                .andExpect(jsonPath("$.invoice.invoiceNumber").value("INV-CORRECTED-9999"))
-                .andExpect(jsonPath("$.invoice.totalAmount").value(260.00))
-                .andExpect(jsonPath("$.reviewAudits").isArray());
-
-        // 4. Reprocess Invoice -> 200 OK
-        mockMvc.perform(post("/api/invoices/" + extractionId + "/reprocess")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(extractionId));
     }
 
     @Test

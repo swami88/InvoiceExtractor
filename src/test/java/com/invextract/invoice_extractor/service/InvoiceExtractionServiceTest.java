@@ -102,7 +102,6 @@ class InvoiceExtractionServiceTest {
 
         OcrResult ocrResult = new OcrResult("Invoice 101 Total: 100", Collections.emptyList(), 95.0, "tesseract");
         when(ocrPort.processImage(any(), anyString())).thenReturn(ocrResult);
-        when(storagePort.storeArtifact(anyString(), anyString(), anyString())).thenReturn("artifacts/ocr.json");
 
         ExtractedVendor vendor = new ExtractedVendor("Acme Corp", "123 Main St", "TAX-1", "a@acme.com", "123");
         ExtractedLineItem item = new ExtractedLineItem("ITM-1", "Service", BigDecimal.ONE, new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("100.00"));
@@ -146,7 +145,6 @@ class InvoiceExtractionServiceTest {
                 "pdfbox-text"
         );
         when(ocrPort.processImage(any(), anyString())).thenReturn(ocrResult);
-        when(storagePort.storeArtifact(anyString(), anyString(), anyString())).thenReturn("artifacts/result.json");
 
         ExtractedInvoice invoice = new ExtractedInvoice(
                 "INV-1001", LocalDate.of(2025, 6, 21), null, "CAD",
@@ -277,7 +275,6 @@ class InvoiceExtractionServiceTest {
         assertEquals(ExtractionStatus.REVIEWED, response.status());
         assertEquals("NEW-101", response.invoice().invoiceNumber());
         assertEquals(new BigDecimal("120.00"), response.invoice().totalAmount());
-        assertEquals(2, response.reviewAudits().size());
     }
 
     @Test

@@ -4,7 +4,6 @@ import com.invextract.invoice_extractor.domain.ExtractionStatus;
 import com.invextract.invoice_extractor.domain.FailureCategory;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 public record InvoiceExtractionResponseDto(
@@ -13,6 +12,9 @@ public record InvoiceExtractionResponseDto(
         String originalFileName,
         String mimeType,
         Long fileSizeBytes,
+        String extractedText,
+        String ocrEngine,
+        String aiModel,
         ExtractionStatus status,
         FailureCategory failureCategory,
         String errorMessage,
@@ -21,8 +23,6 @@ public record InvoiceExtractionResponseDto(
         Instant createdAt,
         Instant updatedAt,
         InvoiceDto invoice,
-        List<FieldEvidenceDto> fieldEvidences,
-        List<ArtifactRecordDto> artifacts,
-        List<ReviewAuditDto> reviewAudits
+        Double overallConfidence
 ) {
 }

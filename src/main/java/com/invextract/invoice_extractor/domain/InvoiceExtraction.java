@@ -37,6 +37,15 @@ public class InvoiceExtraction {
 
     private String imageStorageKey;
 
+    @Column(length = 1000000)
+    private String extractedText;
+
+    private String ocrEngine;
+
+    private String aiModel;
+
+    private Double overallConfidence;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ExtractionStatus status;
@@ -174,6 +183,38 @@ public class InvoiceExtraction {
 
     public void setImageStorageKey(String imageStorageKey) {
         this.imageStorageKey = imageStorageKey;
+    }
+
+    public String getExtractedText() {
+        return extractedText;
+    }
+
+    public void setExtractedText(String extractedText) {
+        this.extractedText = extractedText;
+    }
+
+    public String getOcrEngine() {
+        return ocrEngine;
+    }
+
+    public void setOcrEngine(String ocrEngine) {
+        this.ocrEngine = ocrEngine;
+    }
+
+    public String getAiModel() {
+        return aiModel;
+    }
+
+    public void setAiModel(String aiModel) {
+        this.aiModel = aiModel;
+    }
+
+    public Double getOverallConfidence() {
+        return overallConfidence;
+    }
+
+    public void setOverallConfidence(Double overallConfidence) {
+        this.overallConfidence = overallConfidence;
     }
 
     public ExtractionStatus getStatus() {
